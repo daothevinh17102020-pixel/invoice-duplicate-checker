@@ -1,0 +1,259 @@
+{
+  "name": "Find duplicate supplier invoices in Google Sheets",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000000",
+      "name": "Try the sample",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000001",
+      "name": "Example invoice rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Fictional data. Text IDs keep leading zeros.\nconst records = [[\"V-01\",\"0012\"],[\"V-02\",\"0012\"],[\"V-01\",\"0012 \"],[\"V-01\",\"12\"],[\"\",\"A-9\"],[\"V-03\",\"\"]];\nreturn records.map(([supplier_id, invoice_id], i) => ({json: {row_number: i + 2, supplier_id, invoice_id}}));"
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000002",
+      "name": "Daily scan",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        230
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000003",
+      "name": "Read invoice rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        250,
+        230
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000004",
+      "name": "Review invoice keys",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        530,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json).filter(row => Object.keys(row).length > 0);\nconst headerPresent = name => rows.some(row => Object.hasOwn(row, name));\nif (rows.length && (!headerPresent('supplier_id') || !headerPresent('invoice_id'))) {\n  throw new Error('Use column headers supplier_id and invoice_id. Store identifiers as plain text.');\n}\nconst groups = new Map();\nconst incomplete = [];\nfor (const row of rows) {\n  const rowNumber = row.row_number;\n  if (!Number.isInteger(Number(rowNumber)) || Number(rowNumber) < 2) {\n    throw new Error('Missing source row_number. Preserve the row number returned by Google Sheets.');\n  }\n  const identity = column => typeof row[column] === 'string' ? row[column].trim() : '';\n  const supplier = identity('supplier_id');\n  const invoice = identity('invoice_id');\n  if (!supplier || !invoice) {\n    incomplete.push({row: Number(rowNumber), check: ['supplier_id', 'invoice_id'].filter(key => !identity(key))});\n    continue;\n  }\n  const key = JSON.stringify([supplier, invoice]);\n  if (!groups.has(key)) groups.set(key, {supplier_id: supplier, invoice_id: invoice, rows: []});\n  groups.get(key).rows.push(Number(rowNumber));\n}\nconst duplicates = [...groups.values()].filter(group => group.rows.length > 1);\nreturn [{json: {rows_checked: rows.length, duplicate_groups: duplicates.length,\n  duplicate_rows: duplicates.reduce((sum, group) => sum + group.rows.length, 0),\n  incomplete_rows: incomplete.length, duplicates, incomplete}}];"
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000005",
+      "name": "Live scan only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        790,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "318afc12-8852-4d9c-8f32-2382213a23af",
+              "leftValue": "={{ $('Read invoice rows').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000006",
+      "name": "Create JSON report",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1030,
+        -90
+      ],
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "invoice-review.json"
+        }
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000007",
+      "name": "Refresh report file",
+      "disabled": true,
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1270,
+        -90
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "changeFileContent": true,
+        "inputDataFieldName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "6da37212-2b9a-433b-8758-000000000008",
+      "name": "Set up the scan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -15,
+        -370
+      ],
+      "parameters": {
+        "width": 780,
+        "height": 305,
+        "content": "## Check supplier invoices before review\n\n**Demo** — Run Try the sample. Inspect Review invoice keys: 6 rows, 1 repeated pair (rows 2 and 4), 2 incomplete rows.\n\n**Daily scan** — Choose a Google Sheets credential and tab. Row 1 must contain supplier_id and invoice_id. Format both columns as plain text before adding identifiers. Comparisons trim outer spaces and preserve case and leading zeros.\n\n**Destination** — Create a dedicated empty JSON file in Drive. In Refresh report file, choose that file and a Drive credential, then enable that node. Every live run replaces its contents. Set the workflow timezone and publish only after testing on a copy.\n\nEmpty sheets yield an empty report. This workflow flags records for review; payment status is a separate decision."
+      }
+    }
+  ],
+  "connections": {
+    "Try the sample": {
+      "main": [
+        [
+          {
+            "node": "Example invoice rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Example invoice rows": {
+      "main": [
+        [
+          {
+            "node": "Review invoice keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily scan": {
+      "main": [
+        [
+          {
+            "node": "Read invoice rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read invoice rows": {
+      "main": [
+        [
+          {
+            "node": "Review invoice keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review invoice keys": {
+      "main": [
+        [
+          {
+            "node": "Live scan only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Live scan only": {
+      "main": [
+        [
+          {
+            "node": "Create JSON report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create JSON report": {
+      "main": [
+        [
+          {
+            "node": "Refresh report file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok"
+  },
+  "pinData": {}
+}

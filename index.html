@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check duplicate supplier and invoice ID pairs and missing IDs before invoice import or payment review.">
+  <title>Invoice Duplicate Checker</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #182b28;
+      background: #f5f3ed;
+      --paper: #fffdfa;
+      --ink: #182b28;
+      --muted: #4b5b56;
+      --primary: #155344;
+      --line: #d5ddd5;
+      --soft: #edf4ef;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; }
+    a { color: #155344; text-underline-offset: .2em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid #0b7964; outline-offset: 3px; }
+
+    .shell { width: min(100% - 2rem, 68rem); margin-inline: auto; }
+    header { padding: clamp(3rem, 9vw, 7rem) 0 clamp(2rem, 6vw, 4.5rem); }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      margin: 0 0 1rem;
+      color: #155344;
+      font-size: .8rem;
+      font-weight: 750;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 1.5rem; height: 2px; background: #155344; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2 { font-family: Georgia, serif; letter-spacing: -.035em; }
+    h1 { max-width: 15ch; margin-bottom: 1.25rem; font-size: clamp(2.65rem, 7vw, 5.4rem); line-height: 1.02; font-weight: 600; }
+    h2 { margin-bottom: .75rem; font-size: clamp(1.7rem, 4vw, 2.45rem); line-height: 1.15; }
+    h3 { margin-bottom: .6rem; font-size: 1rem; }
+    .lede { max-width: 46rem; margin-bottom: 1.5rem; color: #40554c; font-size: clamp(1.05rem, 2vw, 1.25rem); }
+    .hero-note { max-width: 44rem; margin: 0; color: var(--muted); }
+
+    main { padding-bottom: 4rem; }
+    .cards { display: grid; gap: 1.25rem; }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: clamp(1.25rem, 4vw, 2.25rem);
+      box-shadow: 0 16px 50px rgba(24, 43, 40, .055);
+    }
+    .card-number { margin-bottom: .6rem; color: #60736c; font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .card > p { max-width: 51rem; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1.3rem 0 0; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.85rem;
+      padding: .65rem 1rem;
+      border: 1px solid #829a8d;
+      border-radius: .5rem;
+      background: var(--paper);
+      color: var(--ink);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .button.primary { border-color: var(--primary); background: var(--primary); color: white; }
+    .button:hover { transform: translateY(-1px); }
+    .facts { display: flex; flex-wrap: wrap; gap: .55rem; margin: 1.35rem 0 0; padding: 0; list-style: none; }
+    .facts li { padding: .35rem .65rem; border-radius: 999px; background: var(--soft); color: #315247; font-size: .85rem; font-weight: 650; }
+
+    .workflow-grid { display: grid; gap: 1.5rem; margin-top: 1.7rem; }
+    .panel { min-width: 0; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: .65rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+    th, td { padding: .7rem .65rem; border-bottom: 1px solid #e1e7df; vertical-align: top; white-space: nowrap; }
+    th { background: var(--soft); color: #40554c; font-size: .82rem; }
+    tr:last-child td { border-bottom: 0; }
+    ol { margin: 0; padding-left: 1.35rem; }
+    li + li { margin-top: .75rem; }
+    code { padding: .08rem .3rem; border-radius: .25rem; background: var(--soft); font: .9em ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .disclosure { margin: 1rem 0 0; padding: .8rem 1rem; border-left: 3px solid var(--primary); background: var(--soft); color: #315247; font-size: .9rem; }
+    [hidden] { display: none !important; }
+    footer { padding: 1.2rem 0 3rem; color: #60736c; font-size: .88rem; }
+
+    @media (min-width: 56rem) {
+      .workflow-grid { grid-template-columns: minmax(22rem, .9fr) minmax(0, 1.1fr); align-items: start; }
+      .panel { padding-top: 0; border-top: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .button:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <p class="eyebrow">Free invoice review tools</p>
+    <h1>Catch duplicate invoice keys before they travel further.</h1>
+    <p class="lede">Find repeated <code>(supplier_id, invoice_id)</code> pairs and rows with missing IDs before import or payment review. Compare the flagged rows with your source records before making any payment decision.</p>
+    <p class="hero-note">Start with a six-row fictional example in the browser, or download the n8n workflow for a scheduled Google Sheets review.</p>
+  </header>
+
+  <main class="shell">
+    <div class="cards">
+      <section class="card" aria-labelledby="browser-title">
+        <p class="card-number">Option 01</p>
+        <h2 id="browser-title">Interactive Offline CSV Checker <span aria-hidden="true">—</span> Browser Demo</h2>
+        <p>Open the checker in Chrome and try six fictional sample rows. Processing runs 100% locally in your browser: your selected CSV is not uploaded to any server.</p>
+        <ul class="facts" aria-label="Browser demo facts">
+          <li>No account required</li>
+          <li>Six fictional rows</li>
+          <li>Local browser processing</li>
+        </ul>
+        <div class="actions">
+          <a class="button primary" href="./csv-checker.html">Open Browser Demo</a>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="workflow-title">
+        <p class="card-number">Option 02</p>
+        <h2 id="workflow-title">Google Sheets Scheduled Workflow for n8n</h2>
+        <p>Import the workflow and run <strong>Try the sample</strong> before connecting Google Sheets or Drive. The manual sample requires no Google credentials. The scheduled route reads a sheet and replaces the contents of a dedicated Drive report file after you configure and enable it.</p>
+
+        <div class="workflow-grid">
+          <div class="panel">
+            <h3>Included six-row sample</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th scope="col">Sheet row</th><th scope="col">Supplier ID</th><th scope="col">Invoice ID</th><th scope="col">Expected finding</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>2</td><td>V-01</td><td>0012</td><td>Matches row 4</td></tr>
+                  <tr><td>3</td><td>V-02</td><td>0012</td><td>Different supplier</td></tr>
+                  <tr><td>4</td><td>V-01</td><td>0012 with a trailing space</td><td>Matches row 2</td></tr>
+                  <tr><td>5</td><td>V-01</td><td>12</td><td>Distinct from 0012</td></tr>
+                  <tr><td>6</td><td>(empty)</td><td>A-9</td><td>Check supplier ID</td></tr>
+                  <tr><td>7</td><td>V-03</td><td>(empty)</td><td>Check invoice ID</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Run it on a schedule</h3>
+            <ol>
+              <li>In a test spreadsheet, put the headers <code>supplier_id</code> and <code>invoice_id</code> in row 1. Set both columns to plain text before entering identifiers. This preserves values such as 0012. Keep each invoice on its own row.</li>
+              <li>In <strong>Read invoice rows</strong>, connect your Google Sheets account and select the document and sheet. The workflow reads the sheet. The row numbers in the report refer to its layout when the scan ran.</li>
+              <li>Create a dedicated text file named <code>invoice-review.json</code> in Google Drive. In <strong>Refresh report file</strong>, connect your Drive account, select that file, then enable the node. This node ships disabled so the demo runs before a destination exists. A live run replaces the entire contents of the selected file with the latest report.</li>
+              <li>Set your timezone and preferred time in the workflow settings and <strong>Daily scan</strong>. Test the scheduled branch with your test sheet and dedicated report file. Check the row references. Remove a test duplicate and run again to see the old group disappear from the refreshed report.</li>
+              <li>Publish the configured workflow on an n8n instance that runs at the scheduled time. The example route only displays its result. The scheduled route updates the Drive file. Check the execution log if a run fails. The previous Drive report can remain visible after an unsuccessful run.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="button primary" href="./invoice-review.json" download>Download n8n Workflow</a>
+          <a class="button" id="n8n-link" href="https://n8n.io/">Learn about n8n</a>
+        </div>
+        <p class="disclosure" id="affiliate-disclosure" hidden>This page contains an affiliate link to n8n. If you sign up through it, the publisher may earn a commission at no extra cost to you.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell">These tools identify records to review. They do not decide whether an invoice should be paid.</footer>
+
+  <script>
+    'use strict';
+    const CONFIG = { n8nUrl: "https://n8n.io/", affiliateActive: false };
+
+    const n8nLink = document.getElementById('n8n-link');
+    const disclosure = document.getElementById('affiliate-disclosure');
+    n8nLink.href = CONFIG.n8nUrl;
+    disclosure.hidden = !CONFIG.affiliateActive;
+  </script>
+</body>
+</html>

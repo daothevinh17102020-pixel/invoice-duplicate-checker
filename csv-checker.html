@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline Invoice CSV Checker</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #182b28; background: #f5f3ed; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 58rem); margin: clamp(2rem, 7vw, 5.5rem) auto; }
+    header { padding-bottom: 1.5rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font: 600 clamp(2.2rem, 6vw, 4rem)/1.1 Georgia, serif; letter-spacing: -.04em; }
+    h2 { font-size: 1.2rem; }
+    header p, .help { color: #4b5b56; margin-top: .65rem; }
+    section { background: #fffdfa; border: 1px solid #d5ddd5; border-radius: 1rem; padding: clamp(1rem, 4vw, 1.75rem); margin-bottom: 1rem; }
+    .fields, .actions, .section-heading { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+    .fields { margin: 1.15rem 0; }
+    .file-field { flex: 1 1 16rem; min-width: 0; }
+    .field { display: grid; gap: .35rem; font-weight: 600; }
+    input, select, button { font: inherit; color: inherit; }
+    input, select { width: 100%; min-height: 2.8rem; padding: .4rem .5rem; background: white; border: 1px solid #a5b4a9; border-radius: .45rem; }
+    button { font-weight: 600; padding: .6rem .85rem; border: 1px solid #829a8d; background: #fffdfa; border-radius: .45rem; cursor: pointer; }
+    button.primary { background: #155344; border-color: #155344; color: white; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 3px solid #0b7964; outline-offset: 3px; }
+    #error { color: #9c2f1d; font-weight: 600; margin-top: .8rem; }
+    .section-heading { justify-content: space-between; align-items: center; }
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .55rem; margin: 1rem 0; }
+    dl div { background: #edf4ef; border-radius: .5rem; padding: .75rem; }
+    dd { margin: 0; font-size: 1.5rem; font-weight: 650; }
+    dt { font-size: .88rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: .6rem .55rem; border-bottom: 1px solid #e1e7df; vertical-align: top; overflow-wrap: anywhere; }
+    th { color: #40554c; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Offline Invoice CSV Checker</h1>
+      <p>Find duplicate invoice IDs for the same supplier and rows with missing IDs. Your browser processes the CSV file locally.</p>
+    </header>
+    <section aria-labelledby="input-title">
+      <h2 id="input-title">Check a CSV file</h2>
+      <p class="help" id="format">Use a UTF-8 CSV file with <code>supplier_id</code> and <code>invoice_id</code> columns. Store IDs as text to preserve leading zeros.</p>
+      <div class="fields">
+        <label class="field file-field">Invoice CSV file <input id="file" type="file" accept=".csv,text/csv" aria-describedby="format"></label>
+        <label class="field">Delimiter <select id="separator"><option value=",">Comma (,)</option><option value=";">Semicolon (;)</option></select></label>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" id="check" disabled>Check file</button>
+        <button type="button" id="sample">Try sample data</button>
+      </div>
+      <p id="error" role="alert" hidden></p>
+    </section>
+    <section id="results" aria-labelledby="results-title" hidden>
+      <div class="section-heading">
+        <h2 id="results-title">Review results</h2>
+        <button type="button" id="download" hidden>Download CSV report</button>
+      </div>
+      <p class="help" id="source" role="status"></p>
+      <dl>
+        <div><dt>Rows checked</dt><dd id="checked"></dd></div>
+        <div><dt>Duplicate groups</dt><dd id="groups"></dd></div>
+        <div><dt>Duplicate rows</dt><dd id="duplicates"></dd></div>
+        <div><dt>Rows with missing IDs</dt><dd id="incomplete"></dd></div>
+      </dl>
+      <p id="clear" hidden>No duplicate rows or missing IDs found.</p>
+      <div class="table-wrap" id="issues" tabindex="0" aria-label="Rows to review">
+        <table>
+          <thead><tr><th scope="col">CSV row</th><th scope="col">Supplier ID</th><th scope="col">Invoice ID</th><th scope="col">Issue</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+
+    const sampleCsv = [
+      'supplier_id,invoice_id', 'V-01,0012', 'V-02,0012', 'V-01,0012 ',
+      'V-01,12', ',A-9', 'V-03,'
+    ].join('\n');
+    const byId = id => document.getElementById(id);
+    const fileInput = byId('file');
+    const separatorInput = byId('separator');
+    const checkButton = byId('check');
+    const sampleButton = byId('sample');
+    const error = byId('error');
+    const results = byId('results');
+    const downloadButton = byId('download');
+    let report = [];
+
+    function parseCsv(text, separator) {
+      const records = [];
+      let record = [];
+      let value = '';
+      let quoted = false;
+      let closedQuote = false;
+
+      text = text.replace(/^\uFEFF/, '');
+      for (let index = 0; index < text.length; index++) {
+        const character = text[index];
+        if (quoted) {
+          if (character !== '"') value += character;
+          else if (text[index + 1] === '"') { value += '"'; index++; }
+          else { quoted = false; closedQuote = true; }
+          continue;
+        }
+
+        if (character === separator || character === '\r' || character === '\n') {
+          record.push(value);
+          value = '';
+          closedQuote = false;
+          if (character !== separator) {
+            records.push(record);
+            record = [];
+            if (character === '\r' && text[index + 1] === '\n') index++;
+          }
+          continue;
+        }
+
+        if (closedQuote || (character === '"' && value !== '')) {
+          throw new Error(`Invalid quotation mark on CSV row ${records.length + 1}.`);
+        }
+        if (character === '"') quoted = true;
+        else value += character;
+      }
+
+      if (quoted) throw new Error(`Missing closing quotation mark on CSV row ${records.length + 1}.`);
+      if (record.length || value || closedQuote) records.push([...record, value]);
+      return records;
+    }
+
+    function reviewCsv(text, separator) {
+      const records = parseCsv(text, separator);
+      const header = records.shift()?.map(value => value.trim().toLowerCase()) ?? [];
+      const columns = ['supplier_id', 'invoice_id'];
+      if (columns.some(column => header.filter(name => name === column).length !== 1)) {
+        throw new Error('The header must contain exactly one supplier_id column and one invoice_id column. Check the selected delimiter.');
+      }
+
+      const [supplierColumn, invoiceColumn] = columns.map(column => header.indexOf(column));
+      const groups = new Map();
+      const incomplete = [];
+      let checked = 0;
+      records.forEach((record, index) => {
+        if (record.length === 1 && !record[0].trim()) return;
+        const row = index + 2;
+        if (record.length !== header.length) throw new Error(`CSV row ${row} has a different number of columns than the header.`);
+
+        checked++;
+        const supplier = record[supplierColumn].trim();
+        const invoice = record[invoiceColumn].trim();
+        const entry = { row, supplier, invoice };
+        if (!supplier || !invoice) {
+          const missing = [!supplier && 'supplier ID', !invoice && 'invoice ID'].filter(Boolean);
+          incomplete.push({ ...entry, issue: `Missing ${missing.join(' and ')}` });
+          return;
+        }
+
+        const key = JSON.stringify([supplier, invoice]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ ...entry, issue: 'Duplicate invoice ID for this supplier' });
+      });
+
+      const repeated = [...groups.values()].filter(group => group.length > 1);
+      const duplicates = repeated.flat();
+      const entries = [...duplicates, ...incomplete].sort((left, right) => left.row - right.row);
+      return { checked, groups: repeated.length, duplicates: duplicates.length, incomplete: incomplete.length, entries };
+    }
+
+    function showReport(text, separator, source) {
+      const review = reviewCsv(text, separator);
+      const rows = document.createDocumentFragment();
+      for (const entry of review.entries) {
+        const row = document.createElement('tr');
+        for (const value of [entry.row, entry.supplier, entry.invoice, entry.issue]) {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        }
+        rows.append(row);
+      }
+      byId('rows').replaceChildren(rows);
+      for (const field of ['checked', 'groups', 'duplicates', 'incomplete']) byId(field).textContent = review[field];
+      report = review.entries;
+      byId('source').textContent = `${source} (${review.checked} ${review.checked === 1 ? 'row' : 'rows'} checked)`;
+      byId('clear').hidden = report.length > 0;
+      byId('issues').hidden = report.length === 0;
+      downloadButton.hidden = report.length === 0;
+      results.hidden = false;
+    }
+
+    function clearDisplay() {
+      report = [];
+      results.hidden = true;
+      error.hidden = true;
+    }
+
+    function showError(problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    }
+
+    async function reviewFile() {
+      clearDisplay();
+      const file = fileInput.files[0];
+      if (!file) return;
+      const separator = separatorInput.value;
+      for (const control of [checkButton, sampleButton, fileInput, separatorInput]) control.disabled = true;
+      try {
+        const bytes = await file.arrayBuffer();
+        let text;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+        catch { throw new Error('The file is not encoded as UTF-8. Save it as a UTF-8 CSV and try again.'); }
+        showReport(text, separator, file.name);
+      } catch (problem) {
+        showError(problem);
+      } finally {
+        for (const control of [checkButton, sampleButton, fileInput, separatorInput]) control.disabled = false;
+      }
+    }
+
+    function reportCsv(entries) {
+      const rows = [['row', 'supplier_id', 'invoice_id', 'issue']];
+      for (const { row, supplier, invoice, issue } of entries) rows.push([row, supplier, invoice, issue]);
+      return '\uFEFF' + rows.map(record => record.map(value => {
+        const text = String(value);
+        const safe = /^[\s\uFEFF]*[=+\-@＝＋－＠\t\r\n]/u.test(text) ? `'${text}` : text;
+        return `"${safe.replaceAll('"', '""')}"`;
+      }).join(',')).join('\r\n');
+    }
+
+    fileInput.addEventListener('change', () => { clearDisplay(); checkButton.disabled = !fileInput.files.length; });
+    separatorInput.addEventListener('change', clearDisplay);
+    checkButton.addEventListener('click', reviewFile);
+    sampleButton.addEventListener('click', () => { clearDisplay(); showReport(sampleCsv, ',', 'Sample data'); });
+    downloadButton.addEventListener('click', () => {
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([reportCsv(report)], { type: 'text/csv;charset=utf-8' }));
+      link.href = url;
+      link.download = 'invoice-review-report.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  </script>
+</body>
+</html>
