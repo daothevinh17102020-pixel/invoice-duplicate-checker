@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Đối soát tiền rút TikTok Shop</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #192b32; background: #f1f6f5; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { width: min(1120px, calc(100% - 32px)); margin: 40px auto; }
+  header { margin-bottom: 24px; }
+  h1, h2 { margin: 0; line-height: 1.2; }
+  h1 { font-size: clamp(1.8rem, 4vw, 2.65rem); letter-spacing: -.035em; }
+  h2 { font-size: 1.3rem; }
+  p { margin: .55rem 0; }
+  .muted { color: #425a60; }
+  .panel { background: #fff; border: 1px solid #cfdedb; border-radius: 14px; padding: clamp(14px, 3vw, 24px); margin-bottom: 18px; }
+  .inputs, .toolbar, .stats { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  .inputs > label { display: grid; gap: 6px; min-width: 0; flex: 1 1 250px; font-weight: 650; }
+  .inputs > label:last-child { flex: 0 1 230px; }
+  input, select, button { font: inherit; }
+  input, select { width: 100%; padding: 8px; min-height: 44px; border: 1px solid #96aeaa; border-radius: 7px; color: inherit; background: white; }
+  button { cursor: pointer; border: 1px solid #0e6459; border-radius: 8px; padding: 10px 14px; background: #0e6459; color: white; font-weight: 650; }
+  button.secondary { color: #0e6459; background: white; }
+  button:disabled { cursor: wait; opacity: .55; }
+  :focus-visible { outline: 3px solid #215eb1; outline-offset: 2px; }
+  .inputs + .toolbar { margin-top: 16px; }
+  #message { margin: 0 0 18px; padding: 12px 16px; background: #e4f1ec; border-radius: 8px; }
+  #message.error { color: #842423; background: #ffedeb; }
+  .results-head { align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .stats { align-items: stretch; margin: 16px 0; }
+  .stats p { flex: 1 1 142px; padding: 8px 12px; margin: 0; border-radius: 8px; background: #eef5f3; }
+  .stats strong { display: block; font-size: 1.4rem; }
+  .table-wrap { overflow-x: auto; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  caption { text-align: left; padding-bottom: 7px; color: #425a60; }
+  th, td { text-align: left; padding: 9px; border-bottom: 1px solid #d9e4e1; vertical-align: top; }
+  th { background: #eff5f3; }
+  td.amount, th.amount { text-align: right; white-space: nowrap; }
+  td small { display: block; color: #425a60; }
+  td { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Đối soát tiền rút TikTok Shop</h1>
+    <p class="muted">So lịch sử rút tiền với sao kê ghi có VND. Hai tệp được xử lý ngay trên thiết bị.</p>
+  </header>
+  <form id="inputs" class="panel">
+    <div class="inputs">
+      <label>Lịch sử rút tiền <input id="withdrawals" type="file" accept=".csv,text/csv" required></label>
+      <label>Sao kê ghi có <input id="credits" type="file" accept=".csv,text/csv" required></label>
+      <label>Ngày cuối sao kê (tùy chọn) <input id="period-end" type="date" max="9999-12-31" aria-describedby="period-help"></label>
+    </div>
+    <p class="muted" id="period-help">Để trống để lấy ngày ghi có mới nhất. Nếu sao kê không có giao dịch, hãy nhập ngày cuối kỳ.</p>
+    <div class="toolbar">
+      <button id="run" type="submit">Chạy đối soát</button>
+      <button id="sample" type="button" class="secondary">Chạy dữ liệu giả lập</button>
+    </div>
+  </form>
+  <div id="message" role="status" aria-live="polite" hidden></div>
+  <section id="results" class="panel" aria-labelledby="result-heading" hidden>
+    <div class="toolbar results-head">
+      <h2 id="result-heading">Kết quả đối soát</h2>
+      <button id="export" type="button">Tải báo cáo CSV</button>
+    </div>
+    <p id="scope" class="muted"></p>
+    <p id="cases" hidden>Bốn nhóm mẫu tổng hợp gồm khớp mã, trùng số tiền, qua kỳ, và nhóm lệnh thiếu mã cùng lệnh thất bại.</p>
+    <div class="stats" id="stats"></div>
+    <label for="filter">Lọc kết quả</label>
+    <select id="filter"><option value="">Tất cả kết quả</option></select>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng kết quả đối soát">
+      <table>
+        <caption id="table-caption"></caption>
+        <thead><tr><th scope="col">Kết quả</th><th scope="col">Dòng lệnh rút</th><th scope="col" class="amount">Thực nhận (₫)</th><th scope="col">Dòng sao kê</th><th scope="col" class="amount">Ghi có (₫)</th><th scope="col">Chi tiết</th></tr></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script id="reconcile-engine">
+"use strict";
+// The embedded definitions and sample CSVs mirror the CLI and samples directory.
+const definitions = /* BEGIN DEFINITIONS */ {
+  "withdrawalColumns": {
+    "withdrawal_id": "mã rút tiền|mã yêu cầu rút tiền|id rút tiền|mã giao dịch rút tiền",
+    "request_time": "thời gian yêu cầu|thời gian yêu cầu rút tiền|ngày yêu cầu|thời gian rút tiền",
+    "settled_time": "thời gian hoàn tất|ngày hoàn tất|thời gian quyết toán|ngày quyết toán",
+    "amount_vnd": "số tiền|số tiền rút|số tiền yêu cầu|số tiền rút (vnd)",
+    "fee_vnd": "phí|phí rút tiền|phí giao dịch|phí (vnd)",
+    "net_amount_vnd": "số tiền thực nhận|thực nhận|số tiền ròng|số tiền thực nhận (vnd)",
+    "status": "trạng thái|trạng thái rút tiền",
+    "bank_ref": "tham chiếu ngân hàng|mã tham chiếu ngân hàng|mã tham chiếu"
+  },
+  "bankColumns": {
+    "tx_date": "ngày giao dịch|ngày hạch toán|thời gian giao dịch|ngày ghi có",
+    "credit_vnd": "ghi có|số tiền ghi có|số tiền ghi có (vnd)|phát sinh có",
+    "reference_code": "mã tham chiếu|số tham chiếu|mã giao dịch",
+    "description": "diễn giải|nội dung|nội dung giao dịch"
+  },
+  "statuses": {
+    "settled": "settled|success|successful|completed|paid|thành công|hoàn tất|đã hoàn tất|đã thanh toán|đã quyết toán",
+    "processing": "processing|pending|in progress|đang xử lý|chờ xử lý|đang chờ|đang thực hiện",
+    "failed": "failed|cancelled|canceled|rejected|reversed|thất bại|đã hủy|đã huỷ|hủy|huỷ|từ chối|bị từ chối|đã hoàn trả|đảo giao dịch"
+  },
+  "issues": {
+    "MATCHED_BY_REF": "Khớp mã, tiền thực nhận và ngày ghi có.",
+    "MATCHED_UNIQUE_WINDOW": "Thiếu mã TikTok. Chỉ có một dòng mỗi bên cùng tiền trong cửa sổ.",
+    "AMBIGUOUS_MANUAL_REVIEW": "Có ứng viên cạnh tranh hoặc mã tham chiếu xung đột. Cần rà thủ công.",
+    "AMOUNT_FEE_DISCREPANCY": "Tiền ghi có khác tiền thực nhận. Kiểm tra tiền rút và phí.",
+    "CROSS_PERIOD_PENDING": "Đang xử lý hoặc sao kê chưa phủ đủ cửa sổ ghi có.",
+    "FAILED_OR_REVERSED": "Lệnh rút thất bại, bị hủy, bị từ chối hoặc đã đảo.",
+    "UNMATCHED_WITHDRAWAL": "Cần xác minh trạng thái, mã hoặc khoản ghi có còn thiếu.",
+    "UNMATCHED_BANK_CREDIT": "Dòng ghi có chưa được ghép tự động."
+  },
+  "fields": [
+    "result",
+    "withdrawal_row",
+    "withdrawal_id",
+    "request_date",
+    "settled_date",
+    "status",
+    "bank_ref",
+    "amount_vnd",
+    "fee_vnd",
+    "net_amount_vnd",
+    "bank_row",
+    "tx_date",
+    "credit_vnd",
+    "reference_code",
+    "description",
+    "note"
+  ],
+  "sampleWithdrawals": "withdrawal_id,request_time,settled_time,amount_vnd,fee_vnd,net_amount_vnd,status,bank_ref\nDEMO-REF,2026-11-23,2026-11-23,520000,20000,500000,Hoàn tất,NAPAS-DEMO01\nDEMO-DUP-1,2026-11-24,2026-11-24,320000,20000,300000,Hoàn tất,\nDEMO-DUP-2,2026-11-25,2026-11-25,320000,20000,300000,Hoàn tất,\nDEMO-NEXT,2026-11-28,2026-11-28,750000,20000,730000,Hoàn tất,\nDEMO-NO-REF,2026-11-25,2026-11-25,440000,20000,420000,Hoàn tất,\nDEMO-FAILED,2026-11-27,,220000,20000,200000,Thất bại,\n",
+  "sampleCredits": "tx_date,credit_vnd,reference_code,description\n2026-11-24,500000,,TikTok Shop (NAPAS-DEMO01)\n2026-11-25,300000,DEMO-BANK02,Ghi có chưa rõ lệnh rút\n2026-11-26,300000,DEMO-BANK03,Ghi có chưa rõ lệnh rút\n2026-11-27,420000,DEMO-BANK04,Ghi có cùng số tiền thực nhận\n2026-11-28,200000,DEMO-BANK05,Khoản ghi có độc lập\n"
+} /* END DEFINITIONS */;
+const labels = {
+  MATCHED_BY_REF: "Khớp theo mã", MATCHED_UNIQUE_WINDOW: "Khớp theo số tiền duy nhất",
+  AMBIGUOUS_MANUAL_REVIEW: "Cần rà thủ công", AMOUNT_FEE_DISCREPANCY: "Lệch tiền hoặc phí",
+  CROSS_PERIOD_PENDING: "Chờ ghi có / qua kỳ", FAILED_OR_REVERSED: "Thất bại / đã đảo",
+  UNMATCHED_WITHDRAWAL: "Chưa khớp lệnh rút", UNMATCHED_BANK_CREDIT: "Ghi có chưa ghép"
+};
+const normalize = value => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+  .replace(/đ/g, "d").trim().replace(/\s+/g, " ");
+function aliases(groups) {
+  return new Map(Object.entries(groups).flatMap(([key, names]) =>
+    [key, ...names.split("|")].map(name => [normalize(name), key])));
+}
+const statuses = aliases(definitions.statuses);
+
+function* csvRecords(source, separator) {
+  source = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  let cells = [], cell = "", quoted = false, closed = false, started = false;
+  let line = 1, row = 1;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (quoted) {
+      if (char === '"' && source[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = false;
+        closed = true;
+      } else {
+        cell += char;
+      }
+    } else if (char === separator || char === "\n") {
+      if (started || cells.length || char === separator) cells.push(cell);
+      if (char === "\n") {
+        yield [row, cells];
+        cells = [];
+        row = line + 1;
+      }
+      cell = "";
+      closed = started = false;
+    } else if (closed) {
+      throw new Error(`Dòng ${row}: CSV không hợp lệ sau dấu nháy đóng.`);
+    } else if (char === '"' && !started) {
+      quoted = started = true;
+    } else {
+      cell += char;
+      started = true;
+    }
+    if (char === "\n") line++;
+  }
+  if (quoted) throw new Error(`Dòng ${row}: CSV thiếu dấu nháy đóng.`);
+  if (started || cells.length) yield [row, [...cells, cell]];
+}
+
+function* readRows(source, columns) {
+  const lookup = aliases(columns);
+  for (const separator of [",", ";"]) {
+    const records = csvRecords(source, separator);
+    let header;
+    try { header = records.next().value?.[1] || []; } catch { continue; }
+    const keys = header.map(cell => lookup.get(normalize(cell)));
+    const known = keys.filter(Boolean);
+    const unique = new Set(known);
+    if (unique.size !== Object.keys(columns).length) continue;
+    if (known.length !== unique.size) throw new Error("Dòng 1: trùng cột sau khi quy đổi tên.");
+    for (const [row, cells] of records) {
+      if (!cells.length) continue;
+      if (cells.length !== keys.length) throw new Error(`Dòng ${row}: sai số cột CSV.`);
+      yield [row, Object.fromEntries(keys.flatMap((key, i) => key ? [[key, cells[i].trim()]] : []))];
+    }
+    return;
+  }
+  throw new Error("Dòng 1: thiếu cột bắt buộc hoặc dấu phân cách không hợp lệ.");
+}
+
+const ONE_DAY = 86400000;
+function parseDay(value) {
+  const match = /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})\/(\d{4}))(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?)?$/.exec(value);
+  if (match) {
+    const [, isoYear, isoMonth, isoDay, viDay, viMonth, viYear, hour, minute, second] = match;
+    const year = Number(isoYear || viYear), month = Number(isoMonth || viMonth), day = Number(isoDay || viDay);
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    if (year > 0 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day && Number(hour || 0) < 24 && Number(minute || 0) < 60 &&
+        Number(second || 0) < 60) return Number(date) / ONE_DAY;
+  }
+  throw new Error("Ngày/giờ không hợp lệ. Dùng YYYY-MM-DD hoặc DD/MM/YYYY.");
+}
+const isoDay = day => day == null ? "" : new Date(day * ONE_DAY).toISOString().slice(0, 10);
+
+function parseVnd(value, optional = false) {
+  if (optional && !value) return null;
+  value = value.replace(/[\u00a0\u202f]/g, " ");
+  if (/^(?:[0-9]+|[0-9]{1,3}([., ])[0-9]{3}(?:\1[0-9]{3})*)$/.test(value)) {
+    const amount = Number(value.replace(/[., ]/g, ""));
+    if (Number.isSafeInteger(amount)) return amount;
+  }
+  throw new Error("Số tiền VND phải là số nguyên không âm với cách nhóm nghìn nhất quán.");
+}
+
+function parseWithdrawals(source) {
+  return Array.from(readRows(source, definitions.withdrawalColumns), ([row, cells]) => {
+    try {
+      const state = statuses.get(normalize(cells.status)) || "unknown";
+      const amountsOptional = state === "failed" || state === "processing";
+      if (!cells.withdrawal_id || !cells.status) throw new Error("Thiếu mã lệnh rút hoặc trạng thái.");
+      const request = parseDay(cells.request_time);
+      const settled = cells.settled_time ? parseDay(cells.settled_time) : null;
+      if (settled !== null && settled < request) throw new Error("Ngày hoàn tất trước ngày yêu cầu.");
+      const gross = parseVnd(cells.amount_vnd, amountsOptional);
+      const fee = parseVnd(cells.fee_vnd, amountsOptional);
+      const net = parseVnd(cells.net_amount_vnd, amountsOptional);
+      if (state === "settled" && !net) throw new Error("Số tiền thực nhận của lệnh hoàn tất phải lớn hơn 0.");
+      return { row, id: cells.withdrawal_id, request, settled, day: settled ?? request,
+        gross, fee, net, state, status: cells.status, ref: cells.bank_ref };
+    } catch (error) { throw new Error(`Dòng ${row}: ${error.message}`); }
+  });
+}
+function parseCredits(source) {
+  return Array.from(readRows(source, definitions.bankColumns), ([row, cells]) => {
+    try {
+      const day = parseDay(cells.tx_date), amount = parseVnd(cells.credit_vnd);
+      if (!amount) throw new Error("Số tiền ghi có phải lớn hơn 0.");
+      return { row, day, amount, ref: cells.reference_code, description: cells.description };
+    } catch (error) { throw new Error(`Dòng ${row}: ${error.message}`); }
+  });
+}
+
+function bucket(index, key, day, row) {
+  const pair = JSON.stringify([key, day]);
+  if (!index.has(pair)) index.set(pair, []);
+  index.get(pair).push(row);
+}
+function windowHits(index, key, day, start = 0) {
+  let count = 0, first = null;
+  for (let offset = start; offset < start + 4; offset++) {
+    const rows = index.get(JSON.stringify([key, day + offset]));
+    if (rows?.length) {
+      count += rows.length;
+      first ??= rows[0];
+    }
+  }
+  return [count, first];
+}
+
+function reconcile(withdrawals, credits, periodEnd = null) {
+  if (periodEnd !== null && credits.some(credit => credit.day > periodEnd)) {
+    throw new Error("Ngày cuối sao kê sớm hơn một giao dịch trong tệp ngân hàng.");
+  }
+  periodEnd ??= credits.reduce((latest, credit) => latest === null ? credit.day : Math.max(latest, credit.day), null);
+  const byAmount = new Map(), bankByRef = new Map(), withdrawalsByRef = new Map();
+  const netByDay = new Map(), grossByDay = new Map();
+  const knownRefs = new Set(withdrawals.map(withdrawal => withdrawal.ref).filter(Boolean));
+  const creditRefs = new Map(), withdrawalIds = new Map();
+  for (const w of withdrawals) {
+    withdrawalIds.set(w.id, (withdrawalIds.get(w.id) || 0) + 1);
+    if (w.ref) bucket(withdrawalsByRef, w.ref, w.day, w);
+    if (w.state !== "failed") {
+      bucket(netByDay, w.net, w.day, w);
+      if (w.gross !== w.net) bucket(grossByDay, w.gross, w.day, w);
+    }
+  }
+  for (const b of credits) {
+    bucket(byAmount, b.amount, b.day, b);
+    const tokens = b.description.match(/[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*/gu) || [];
+    const refs = new Set(tokens.filter(ref => knownRefs.has(ref)));
+    if (knownRefs.has(b.ref)) refs.add(b.ref);
+    creditRefs.set(b.row, refs);
+    for (const ref of refs) bucket(bankByRef, ref, b.day, b);
+  }
+  const byRow = new Map(), paired = new Set();
+  for (const w of withdrawals) {
+    if (!w.ref || w.state === "failed" || withdrawalIds.get(w.id) !== 1) continue;
+    const [count, b] = windowHits(bankByRef, w.ref, w.day);
+    if (!count) continue;
+    const [competitors] = windowHits(withdrawalsByRef, w.ref, b.day, -3);
+    if (count !== 1 || competitors !== 1 || creditRefs.get(b.row).size !== 1 || (b.ref && b.ref !== w.ref)) {
+      byRow.set(w.row, ["AMBIGUOUS_MANUAL_REVIEW", null]);
+    } else if (w.net && b.amount !== w.net) {
+      byRow.set(w.row, ["AMOUNT_FEE_DISCREPANCY", b]);
+    } else if (b.amount === w.net && (w.state === "settled" || w.state === "processing")) {
+      byRow.set(w.row, ["MATCHED_BY_REF", b]);
+      paired.add(b.row);
+    }
+  }
+  const result = [];
+  for (const w of withdrawals) {
+    let [state, b] = byRow.get(w.row) || [null, null];
+    if (w.state === "failed") state = "FAILED_OR_REVERSED";
+    else if (withdrawalIds.get(w.id) !== 1) state = "AMBIGUOUS_MANUAL_REVIEW";
+    if (state === null) {
+      const [count, candidate] = windowHits(byAmount, w.net, w.day);
+      if (count) {
+        const [competing] = windowHits(netByDay, w.net, candidate.day, -3);
+        const [grossConflict] = windowHits(grossByDay, candidate.amount, candidate.day, -3);
+        const incompleteWindow = periodEnd !== null && w.day + 3 > periodEnd;
+        const blocked = creditRefs.get(candidate.row).size || grossConflict || paired.has(candidate.row) || incompleteWindow;
+        if (count !== 1 || competing !== 1 || blocked) {
+          state = "AMBIGUOUS_MANUAL_REVIEW";
+        } else if (!w.ref && w.state === "settled") {
+          state = "MATCHED_UNIQUE_WINDOW";
+          b = candidate;
+          paired.add(b.row);
+        }
+      }
+      if (state === null && !count && w.gross !== w.net) {
+        const [grossCount, grossCredit] = windowHits(byAmount, w.gross, w.day);
+        if (grossCount) {
+          state = "AMOUNT_FEE_DISCREPANCY";
+          if (grossCount === 1) b = grossCredit;
+        }
+      }
+      if (state === null) {
+        state = w.state === "processing" || (!count && periodEnd !== null && w.day + 3 > periodEnd)
+          ? "CROSS_PERIOD_PENDING" : "UNMATCHED_WITHDRAWAL";
+      }
+    }
+    result.push([state, w, b]);
+  }
+  for (const b of credits) if (!paired.has(b.row)) result.push(["UNMATCHED_BANK_CREDIT", null, b]);
+  return { result, periodEnd };
+}
+
+function exportCsv(result) {
+  function cell(value) {
+    let text = String(value ?? "");
+    if (typeof value === "string" && (/^[=+\-@]/.test(text.trimStart()) || /^[\t\r\n]/.test(text))) text = "'" + text;
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+  const rows = result.map(([state, w, b]) => [
+    state, w?.row, w?.id, isoDay(w?.request), isoDay(w?.settled), w?.status, w?.ref, w?.gross,
+    w?.fee, w?.net, b?.row, isoDay(b?.day), b?.amount, b?.ref, b?.description, definitions.issues[state]
+  ]);
+  return "\uFEFF" + [definitions.fields, ...rows].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const form = $("inputs"), results = $("results"), message = $("message"), filter = $("filter");
+const withdrawalsInput = $("withdrawals"), creditsInput = $("credits"), cutoffInput = $("period-end");
+const number = new Intl.NumberFormat("vi-VN");
+let current = [], generation = 0;
+const PREVIEW_LIMIT = 150;
+for (const [code, label] of Object.entries(labels)) filter.add(new Option(label, code));
+
+function showMessage(text, error = false) {
+  message.textContent = text;
+  message.classList.toggle("error", error);
+  message.hidden = !text;
+}
+function clear() {
+  generation++;
+  current = [];
+  results.hidden = true;
+  $("run").disabled = false;
+  showMessage("");
+}
+
+function renderRows() {
+  const filtered = filter.value ? current.filter(([state]) => state === filter.value) : current;
+  const table = $("table-body");
+  table.replaceChildren();
+  $("table-caption").textContent = `Hiển thị ${number.format(Math.min(filtered.length, PREVIEW_LIMIT))}/${number.format(filtered.length)} dòng. Tệp CSV gồm toàn bộ kết quả.`;
+  for (const [state, w, b] of filtered.slice(0, PREVIEW_LIMIT)) {
+    const tr = table.insertRow();
+    const cells = [
+      [labels[state], state], [w ? `${w.row} · ${w.id}` : "—", w?.status],
+      [w?.net == null ? "—" : number.format(w.net), null, true],
+      [b ? `${b.row} · ${isoDay(b.day)}` : "—", b?.ref],
+      [b ? number.format(b.amount) : "—", null, true], [definitions.issues[state], b?.description]
+    ];
+    for (const [text, secondary, amount] of cells) {
+      const td = tr.insertCell();
+      td.textContent = text;
+      if (amount) td.className = "amount";
+      if (secondary) {
+        const small = document.createElement("small");
+        small.textContent = secondary;
+        td.append(small);
+      }
+    }
+  }
+}
+
+function parseFile(source, label, parser) {
+  try { return parser(source); }
+  catch (error) { throw new Error(`${label} · ${error.message}`); }
+}
+function run(withdrawalCsv, creditCsv, periodEnd, sample = false) {
+  const withdrawals = parseFile(withdrawalCsv, "Lịch sử rút tiền", parseWithdrawals);
+  const credits = parseFile(creditCsv, "Sao kê ghi có", parseCredits);
+  const reconciled = reconcile(withdrawals, credits, periodEnd);
+  current = reconciled.result;
+  const counts = new Map();
+  for (const [state] of current) counts.set(state, (counts.get(state) || 0) + 1);
+  const matched = (counts.get("MATCHED_BY_REF") || 0) + (counts.get("MATCHED_UNIQUE_WINDOW") || 0);
+  const pending = counts.get("CROSS_PERIOD_PENDING") || 0;
+  const unpaired = counts.get("UNMATCHED_BANK_CREDIT") || 0;
+  $("scope").textContent = `${number.format(withdrawals.length)} lệnh rút · ${number.format(credits.length)} dòng ghi có · Ngày cuối sao kê ${isoDay(reconciled.periodEnd) || "chưa xác định"}`;
+  $("cases").hidden = !sample;
+  $("stats").replaceChildren();
+  for (const [label, count] of [
+    ["Lệnh khớp", matched], ["Lệnh chờ ghi có", pending],
+    ["Lệnh có ngoại lệ", withdrawals.length - matched - pending], ["Ghi có chưa ghép", unpaired]
+  ]) {
+    const card = document.createElement("p"), value = document.createElement("strong");
+    value.textContent = number.format(count);
+    card.append(value, label);
+    $("stats").append(card);
+  }
+  filter.value = "";
+  renderRows();
+  results.hidden = false;
+  showMessage(sample ? "Đã tải bộ mẫu tổng hợp. Mọi giao dịch trong bộ mẫu đều là dữ liệu giả lập." : "Đã đối soát hai tệp CSV.");
+}
+
+async function readFile(file) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
+  catch { throw new Error(`Không đọc được ${file.name}. Hãy lưu tệp dưới dạng CSV UTF-8.`); }
+}
+form.addEventListener("change", clear);
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  clear();
+  const token = generation;
+  $("run").disabled = true;
+  showMessage("Đang đọc tệp CSV…");
+  try {
+    const [withdrawalCsv, creditCsv] = await Promise.all([
+      readFile(withdrawalsInput.files[0]), readFile(creditsInput.files[0])
+    ]);
+    if (token === generation) run(withdrawalCsv, creditCsv, cutoffInput.value ? parseDay(cutoffInput.value) : null);
+  } catch (error) {
+    if (token === generation) showMessage(error.message, true);
+  } finally {
+    if (token === generation) $("run").disabled = false;
+  }
+});
+$("sample").addEventListener("click", () => {
+  form.reset();
+  clear();
+  try { run(definitions.sampleWithdrawals, definitions.sampleCredits, parseDay("2026-11-28"), true); }
+  catch (error) { showMessage(error.message, true); }
+});
+filter.addEventListener("change", renderRows);
+$("export").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([exportCsv(current)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "reconciliation-report.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</body>
+</html>

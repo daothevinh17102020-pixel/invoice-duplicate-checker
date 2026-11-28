@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Hai ca tổng hợp minh họa cách chẩn đoán lệch giá một biến thể Shopify trong Google Merchant Center.">
+  <title>Báo cáo mẫu chẩn đoán lệch giá | Shopify × Google Merchant Center</title>
+  <style>
+    :root { color-scheme: light; --ink: #172d3b; --muted: #435967; --paper: #fff; --wash: #f1f5f4; --line: #d5e0df; --green: #086858; --navy: #133545; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
+    main { width: min(100% - 2rem, 64rem); margin: 1.5rem auto 3rem; }
+    .hero, .panel { padding: clamp(1.15rem, 4vw, 2.65rem); border-radius: 1rem; }
+    .hero { background: var(--navy); color: #fff; border-top: .4rem solid #62d2ad; }
+    .hero a { color: #a3f0d2; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { line-height: 1.18; }
+    h1 { font-size: clamp(2rem, 5vw, 3.45rem); letter-spacing: -.035em; max-width: 21ch; margin-bottom: .8rem; }
+    h2 { font-size: clamp(1.45rem, 3vw, 2rem); margin-bottom: .65rem; }
+    h3 { font-size: 1.1rem; margin: 1.35rem 0 .35rem; }
+    .platform { margin-bottom: .5rem; font-weight: 700; }
+    .hero > :last-child, section > :last-child { margin-bottom: 0; }
+    .disclaimer { padding: .65rem .85rem; border-left: .25rem solid #62d2ad; background: #214757; }
+    .panel { margin-top: 1rem; border: 1px solid var(--line); background: var(--paper); }
+    .classification { display: inline-block; margin-bottom: .9rem; padding: .15rem .5rem; color: var(--green); background: #e8f5ef; border-radius: .3rem; overflow-wrap: anywhere; }
+    .pending { color: #754627; background: #fcf1e7; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .75rem 0 1.35rem; }
+    caption { text-align: left; font-weight: 700; margin-bottom: .3rem; }
+    th, td { padding: .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    thead { background: var(--wash); }
+    thead th:first-child { width: 36%; }
+    thead th:last-child { width: 20%; }
+    th[scope="row"] { font-weight: 600; }
+    code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+    .amount { font-variant-numeric: tabular-nums; }
+    .secondary { color: var(--muted); }
+    li + li { margin-top: .55rem; }
+    a:focus-visible { outline: .18rem solid #62d2ad; outline-offset: .18rem; }
+    @media (max-width: 32rem) {
+      main { width: calc(100% - 1rem); margin-top: .5rem; }
+      th, td { padding: .4rem; font-size: .88rem; }
+    }
+    @media print {
+      @page { margin: 14mm; }
+      body, .hero, .panel, .disclaimer, .classification { color: #000; background: #fff; }
+      .hero, .panel { border: 0; border-radius: 0; padding: .65rem 0; }
+      main { width: 100%; margin: 0; }
+      .hero a { color: #000; }
+      h2, h3, caption { break-after: avoid; }
+      tr { break-inside: avoid; }
+      .hero nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <p class="platform">Shopify × Google Merchant Center</p>
+      <h1>Báo cáo mẫu chẩn đoán lệch giá</h1>
+      <p class="disclaimer">Toàn bộ URL, giá và kết quả quan sát trong hai ca dưới đây là dữ liệu tổng hợp để minh họa.</p>
+      <nav aria-label="Nội dung báo cáo"><a href="#pilot">Xem phạm vi và cách gửi ca thử</a></nav>
+    </header>
+
+    <section class="panel" aria-labelledby="case-1">
+      <h2 id="case-1">Ca 1. Liên kết feed mở sai biến thể</h2>
+      <code class="classification">WRONG_VARIANT_LINK</code>
+      <p>Dòng <code>TS-BLK-M</code> nhắm Hoa Kỳ có giá <strong>49.00 USD</strong> và để trống giá khuyến mãi. Liên kết mở sẵn áo đen cỡ S giá <strong>39.00 USD</strong>, thấp hơn giá trên feed <strong>10.00 USD</strong>.</p>
+      <table>
+        <caption>Kết quả đối chiếu trong thị trường Hoa Kỳ</caption>
+        <thead><tr><th scope="col">Nguồn</th><th scope="col">Biến thể</th><th scope="col">Giá</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Merchant Center</th><td>Đen / M, ID <code>1002</code></td><td class="amount">49.00 USD</td></tr>
+          <tr><th scope="row">Trang mở từ URL feed</th><td>Đen / S, ID <code>1001</code>. URL giữ nguyên sau khi mở.</td><td class="amount">39.00 USD</td></tr>
+          <tr><th scope="row">Offer của URL feed</th><td>SKU <code>TS-BLK-S</code>, ID <code>1001</code></td><td class="amount">39.00 USD</td></tr>
+          <tr><th scope="row">Trang và Offer ở URL đối chứng</th><td>Đen / M, SKU <code>TS-BLK-M</code>, ID <code>1002</code></td><td class="amount">49.00 USD</td></tr>
+        </tbody>
+      </table>
+      <p>URL trong feed là <code>https://shop.example/products/tee?variant=1001</code>.<br>
+        URL đối chứng là <code>https://shop.example/products/tee?variant=1002</code>.</p>
+      <h3>Nơi cần sửa</h3>
+      <p>Kiểm tra nguồn đang cấp thuộc tính <code>link</code> và quy tắc ghi đè cho <code>TS-BLK-M</code>. Cập nhật sang URL đối chứng và giữ giá 49.00 USD.</p>
+      <h3>Xác minh sau đồng bộ</h3>
+      <p>Lấy lại URL từ đúng dòng trong Merchant Center. Mở trong phiên mới tại Hoa Kỳ và kiểm tra cỡ M được chọn sẵn, giá hiển thị và Offer đều là 49.00 USD. Lưu SKU, thời điểm và kết quả Rich Results Test. Kiểm tra cảnh báo sau khi Google thu thập lại trang.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="case-2">
+      <h2 id="case-2">Ca 2. Thiếu bằng chứng để xác định nguyên nhân</h2>
+      <code class="classification pending">INSUFFICIENT_EVIDENCE</code>
+      <p>Ảnh chụp trang hiển thị <strong>€49.00</strong>. Ảnh cắt từ Merchant Center chỉ thấy <strong>59.00</strong>. Chưa xác định được biến thể, nước đích, giá hiệu lực và mã tiền tệ của dòng Merchant Center.</p>
+      <h3>Cần gửi thêm để đối chiếu</h3>
+      <ul>
+        <li>Dòng Merchant Center có mã mặt hàng, nước đích, URL trong feed, giá và tiền tệ, cùng giá và lịch khuyến mãi nếu có.</li>
+        <li>Ảnh hoặc kết quả mở đúng URL feed tại thị trường đích, ghi URL sau chuyển hướng, biến thể đã chọn, giá, mã tiền tệ và thời điểm.</li>
+        <li>Kết quả Rich Results Test của URL đó. Gửi SKU hoặc dấu hiệu nhận diện biến thể, <code>price</code> và <code>priceCurrency</code> trong Offer nếu có. Nếu thiếu Offer, ghi rõ để tiếp tục đối chiếu giá hiển thị.</li>
+      </ul>
+    </section>
+
+    <section id="pilot" class="panel" aria-labelledby="pilot-title">
+      <h2 id="pilot-title">Gói thử 300.000 VND cho một biến thể</h2>
+      <p>Phạm vi gồm một shop Shopify, một thị trường và một biến thể đang báo lệch giá. Báo cáo bàn giao gồm bảng đối chiếu, kết luận hoặc bằng chứng còn thiếu, vị trí cần rà soát và cách xác minh sau đồng bộ. Đội agency thực hiện thay đổi trên shop hoặc feed và gửi Google kiểm tra lại.</p>
+      <h3>Ba đầu vào để xác nhận gói thử</h3>
+      <ol>
+        <li>URL biến thể Shopify và thị trường đích.</li>
+        <li>Ảnh cảnh báo hoặc trích dòng Merchant Center có mã mặt hàng, URL trong feed, giá, mã tiền tệ và thông tin hiệu lực khuyến mãi nếu có.</li>
+        <li>Giá và mã tiền tệ đang thấy trên đúng URL feed. Kèm URL sau khi mở, biến thể đã chọn và thời điểm nếu có. Gửi thêm Offer từ Rich Results Test nếu đã chạy.</li>
+      </ol>
+      <p>Gửi qua kênh bạn nhận báo cáo mẫu. Có thể che thông tin ngoài mặt hàng cần rà. Hai bên xác nhận phạm vi, thời điểm giao và yêu cầu chứng từ trước khi bắt đầu.</p>
+      <p><strong>Thanh toán bằng chuyển khoản ngân hàng VND khi nhận báo cáo.</strong></p>
+    </section>
+  </main>
+</body>
+</html>
