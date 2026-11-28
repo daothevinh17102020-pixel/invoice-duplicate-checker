@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A sample Shopify price mismatch report for agencies troubleshooting Google Merchant Center.">
+  <title>Price Mismatch Diagnostic | Shopify and Google Merchant Center</title>
+  <style>
+    :root { color-scheme: light; --ink: #172d3b; --paper: #fff; --wash: #f1f5f4; --line: #d5e0df; --green: #086858; --navy: #133545; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+    main { width: min(100% - 2rem, 62rem); margin: 1.5rem auto 3rem; }
+    .hero, .panel { padding: clamp(1.1rem, 4vw, 2.4rem); border-radius: 1rem; }
+    .hero { border-top: .4rem solid #62d2ad; background: var(--navy); color: #fff; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { line-height: 1.2; }
+    h1 { font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -.035em; margin-bottom: .8rem; }
+    h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); margin-bottom: .6rem; }
+    h3 { font-size: 1.1rem; margin: 1.2rem 0 .35rem; }
+    .platform { margin-bottom: .4rem; font-weight: 700; }
+    .hero > :last-child, .panel > :last-child { margin-bottom: 0; }
+    .notice { padding: .7rem .9rem; border-left: .25rem solid #62d2ad; background: #214757; font-weight: 700; }
+    .panel { margin-top: 1rem; border: 1px solid var(--line); background: var(--paper); }
+    .classification { display: inline-block; padding: .15rem .5rem; border-radius: .3rem; color: var(--green); background: #e8f5ef; }
+    .pending { color: #754627; background: #fcf1e7; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .75rem 0 1rem; }
+    caption { text-align: left; font-weight: 700; margin-bottom: .35rem; }
+    th, td { padding: .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    thead { background: var(--wash); }
+    thead th:first-child { width: 34%; }
+    thead th:last-child { width: 21%; }
+    th[scope="row"] { font-weight: 600; }
+    code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+    ol { padding-left: 1.4rem; }
+    li + li { margin-top: .45rem; }
+    .pilot { border: 2px solid var(--green); }
+    @media (max-width: 32rem) {
+      main { width: calc(100% - 1rem); margin-top: .5rem; }
+      th, td { padding: .4rem; font-size: .88rem; }
+    }
+    @media print {
+      @page { margin: 14mm; }
+      body { font-size: 10pt; }
+      main { width: 100%; margin: 0; }
+      .hero, .panel, .notice, .classification, thead { color: #000; background: #fff; }
+      .hero, .panel { border: 0; border-radius: 0; padding: .55rem 0; margin-top: .4rem; }
+      .pilot { border: 1px solid #000; padding: .6rem; break-inside: avoid; }
+      .notice { border-left-color: #000; }
+      h1 { font-size: 24pt; }
+      h2 { font-size: 15pt; }
+      h1, h2, h3, caption { break-after: avoid; }
+      tr, li, .notice { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <p class="platform">Shopify and Google Merchant Center</p>
+      <h1>Sample Price Mismatch Report</h1>
+      <p class="notice">All URLs, SKUs, prices, and observations in the two cases below are synthetic demonstration data.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="case-1">
+      <h2 id="case-1">Case 1. The feed link opens the wrong variant</h2>
+      <p><code class="classification">WRONG_VARIANT_LINK</code></p>
+      <p>Merchant Center item <code>TS-BLK-M</code> targets the United States (US) with a feed price of <strong>49.00 USD</strong>. Its link selects Black / S on page load, where the storefront and JSON-LD <code>Offer</code> both show <strong>39.00 USD</strong>. Changing the variant ID in the URL to <code>1002</code> selects Black / M and brings both prices into line with the feed.</p>
+
+      <table>
+        <caption>Price comparison for the US target market</caption>
+        <thead>
+          <tr><th scope="col">Source</th><th scope="col">Variant</th><th scope="col">Price</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Merchant Center feed</th><td>Black / M · <code>TS-BLK-M</code></td><td>49.00 USD</td></tr>
+          <tr><th scope="row">Storefront and JSON-LD Offer at the feed URL</th><td>Black / S · <code>variant=1001</code></td><td>39.00 USD each</td></tr>
+          <tr><th scope="row">Storefront and JSON-LD Offer at the comparison URL</th><td>Black / M · <code>variant=1002</code></td><td>49.00 USD each</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Feed URL</strong> <code>https://shop.example/products/tee?variant=1001</code><br>
+        <strong>Comparison URL</strong> <code>https://shop.example/products/tee?variant=1002</code></p>
+
+      <h3>Where to Fix</h3>
+      <p>Find the source that sets the <code>link</code> attribute for <code>TS-BLK-M</code> and check for any feed rule that overrides it. Update the source or override to use the URL with <code>variant=1002</code>. Keep the feed price at 49.00 USD.</p>
+
+      <h3>Post-Sync Verification</h3>
+      <ol>
+        <li>Retrieve the updated link from <code>TS-BLK-M</code> in Merchant Center. Open it in a fresh session in the US storefront market and confirm Black / M is selected on page load.</li>
+        <li>Confirm the storefront displays 49.00 USD and the JSON-LD <code>Offer</code> for the same variant reports <code>price</code> of <code>49.00</code> and <code>priceCurrency</code> of <code>USD</code>. Record the SKU, check time, and Rich Results Test output.</li>
+        <li>Check the item’s price issue in Merchant Center after Google recrawls the landing page.</li>
+      </ol>
+    </section>
+
+    <section class="panel" aria-labelledby="case-2">
+      <h2 id="case-2">Case 2. The screenshots leave the cause undetermined</h2>
+      <p><code class="classification pending">INSUFFICIENT_EVIDENCE</code></p>
+      <p>A cropped Merchant Center screenshot shows <strong>59.00</strong> and the storefront shows <strong>EUR 49.00</strong>. The evidence lacks the Merchant Center item ID, target country, feed currency, and the variant URL after the storefront opens.</p>
+
+      <h3>Evidence Required Before Diagnosis</h3>
+      <ol>
+        <li><strong>The affected Merchant Center item row</strong> with the item ID, target country, feed <code>link</code>, price and currency, plus the sale price and its effective dates if applicable.</li>
+        <li><strong>A screenshot or observation from opening the exact feed URL in the target market</strong> with the final URL after any redirects, the selected variant, displayed price and currency, and when the check was performed.</li>
+        <li><strong>The Rich Results Test output for that same URL</strong> with the SKU or another variant identifier, <code>price</code>, and <code>priceCurrency</code> from the <code>Offer</code>, if present. If the page has no <code>Offer</code>, record that and continue comparing the displayed price with the feed.</li>
+      </ol>
+    </section>
+
+    <section class="panel pilot" aria-labelledby="pilot-title">
+      <h2 id="pilot-title">Pilot Scope</h2>
+      <p><strong>Single-Variant Diagnostic Pilot — US$12 (via Wise) or 300,000 VND (via NAPAS 247 local bank transfer for teams in Vietnam)</strong></p>
+      <p>Covers one Shopify store, one target country, and one variant that still fails Merchant Center price checks after standard Google troubleshooting.</p>
+      <p>Your team receives a comparison of the feed, storefront, and structured data, with the finding or missing evidence, where to investigate or make the fix, and how to verify it after sync. Your team applies any changes and requests a recheck in Merchant Center.</p>
+    </section>
+  </main>
+</body>
+</html>
